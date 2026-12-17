@@ -19,7 +19,8 @@ which fails for NVD. `nautilus-connect` builds these options from the `.rdp` fil
 /azure:tenantid:<aadtenantid from .rdp>,use-tenantid,ad:login.microsoftonline.us,avd-scope:https%3A%2F%2Fwww.wvd.azure.us%2F.default%20openid%20profile%20offline_access,auth-helper:/opt/freerdp3/libexec/freerdp-xdg-aad-helper
 /smartcard /dynamic-resolution
 /sound:sys:pulse /microphone:sys:pulse        (unless NAUTILUS_NO_AUDIO)
-/dvc:rdpecam,sys:v4l                            (only with NAUTILUS_CAMERA=1, if /dev/video* exists and the build has it)
+/f /scale-desktop:200 /scale-device:180      (unless NAUTILUS_WINDOWED / NAUTILUS_SCALE)
+/dvc:rdpecam,sys:v4l                            (if /dev/video* exists and the build has it, unless NAUTILUS_NO_CAMERA)
 ```
 If FreeRDP's `/azure:` syntax changes in a newer release, check `xfreerdp /help` and update the launcher.
 
@@ -32,15 +33,26 @@ If FreeRDP's `/azure:` syntax changes in a newer release, check `xfreerdp /help`
 - A webcam that is missing from `lsusb` and `/dev/video*` is a hardware/cabling problem (for example a
   monitor's USB upstream cable or input), not a FreeRDP one.
 
-- **Camera is opt-in** because FreeRDP 3.33.0 aborts (WINPR_ASSERT in `Stream_ResetPosition`, from
-  `ecam_dev_send_pending`) when the guest stops/restarts the stream: stop frees `sampleRespBuffer` and
-  `pendingSample` while a frame request is still arriving. Preceded by `Streaming already in progress`
-  errors in `~/.xsession-errors`. `patches/freerdp-3.33.0-rdpecam-stop-stream.patch` (applied by install.sh) guards those paths: no frame
-  is sent without buffers, sample requests for a stopped stream are ignored, stop clears stale state.
-  Tested once in Teams (stream ran, no abort); a *separate* session drop was seen from a failed
-  `Cached Pointer` fastpath update (X11 cursor), unrelated to the camera. install.sh records the patch
-  checksum in `/opt/freerdp3/.nautilus-patches` and rebuilds when it differs. Make the camera default-on
-  once it has had more testing or upstream ships a fix.
+- **Camera is on by default since 3.34.2.** FreeRDP 3.33.0 aborted (WINPR_ASSERT in
+  `Stream_ResetPosition`, from `ecam_dev_send_pending`) when the guest stopped/restarted the stream; the
+  kit carried a local patch for it. Stock 3.34.2 survived repeated camera on/off in Teams (2026-12-17),
+  so the patch was dropped (see git history if it comes back).
+- install.sh records a checksum of `patches/*.patch` in `/opt/freerdp3/.nautilus-patches` and rebuilds
+  when it differs.
+
+## Display (checked 2026-12-17, FreeRDP 3.33.0 and 3.34.2)
+- **Resizing freezes the session**: maximizing or leaving full screen makes the host send a GFX
+  frame with `codecId 1`, which FreeRDP rejects (`Unknown RDPGFX_SURFACE_COMMAND::codecId 1`); the
+  graphics channel stops and the window no longer redraws or seems to take clicks. Both versions do
+  it. `nautilus-connect` therefore opens full screen (`/f`); `NAUTILUS_WINDOWED=1` opts out.
+- **6K monitor (6144x3456)**: Windows renders at 100% and is unreadable. `nautilus-connect` passes
+  `/scale-desktop:200 /scale-device:180` (`NAUTILUS_SCALE=<percent>`, 100 turns it off).
+- `patches/freerdp-cached-pointer-missing.patch`: a `Cached Pointer` update naming an empty cache slot
+  dropped the connection right after logon (seen on 3.33.0 and 3.34.2); it now keeps the current
+  cursor. Not reported upstream yet.
+- 3.34.2 prints a garbled fallback "Browse to:" URL (`%3A`/`%2F` treated as printf conversions, and
+  commercial `login.microsoftonline.com`) when the AAD helper is interrupted. Cosmetic for us; the
+  helper path is unaffected.
 
 ## Pitfalls already hit (don't repeat them)
 - **Wrong DoD bundle**: DISA also publishes a **WCF** bundle ("WCF B&I PKI"), which contains DoD's

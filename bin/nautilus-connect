@@ -7,12 +7,13 @@
 # default browser (should be Chrome, set up for the CAC) via FreeRDP's xdg helper.
 #
 # Also redirects your headset/microphone (PulseAudio/PipeWire); opt out with NAUTILUS_NO_AUDIO=1.
-# Webcam (Video4Linux) redirection is OFF by default because FreeRDP 3.33.0 can crash when the remote
-# app stops the camera; turn it on with NAUTILUS_CAMERA=1. Options you pass on the command line
-# come last, so they override these defaults.
+# Opens full screen with 200% Windows scaling (NAUTILUS_WINDOWED=1, NAUTILUS_SCALE=<percent>).
+# Webcams (Video4Linux) are redirected when one is plugged in; opt out with NAUTILUS_NO_CAMERA=1.
+# Options you pass on the command line come last, so they override these defaults.
 set -euo pipefail
 
-FREERDP=/opt/freerdp3
+# NAUTILUS_FREERDP=<prefix> runs a different FreeRDP install (e.g. /opt/freerdp3-3.34.2 for testing).
+FREERDP="${NAUTILUS_FREERDP:-/opt/freerdp3}"
 rdp="${1:-}"
 if [ -z "$rdp" ] || [ ! -f "$rdp" ]; then
   echo "usage: $(basename "$0") <connection.rdp> [xfreerdp options]" >&2
@@ -36,11 +37,23 @@ case "$gateway" in
 esac
 
 extra=()
+# Full screen by default: resizing the window (maximize, leaving full screen) makes the AVD host
+# send a GFX frame FreeRDP rejects ("Unknown RDPGFX_SURFACE_COMMAND::codecId 1"), which freezes
+# the display. NAUTILUS_WINDOWED=1 opens a window instead.
+if [ -z "${NAUTILUS_WINDOWED:-}" ]; then
+  extra+=(/f)
+fi
+# Windows-side scaling (percent) for high-DPI screens; NAUTILUS_SCALE=100 turns it off.
+scale="${NAUTILUS_SCALE:-200}"
+if [ "$scale" -gt 100 ] 2>/dev/null; then
+  if [ "$scale" -ge 180 ]; then device=180; elif [ "$scale" -ge 140 ]; then device=140; else device=100; fi
+  extra+=("/scale-desktop:$scale" "/scale-device:$device")
+fi
 if [ -z "${NAUTILUS_NO_AUDIO:-}" ]; then
   extra+=(/sound:sys:pulse /microphone:sys:pulse)
 fi
-# Camera (opt-in): only when a video device exists and this FreeRDP build has the camera channel.
-if [ -n "${NAUTILUS_CAMERA:-}" ] && compgen -G "/dev/video*" >/dev/null \
+# Camera: only when a video device exists and this FreeRDP build has the camera channel.
+if [ -z "${NAUTILUS_NO_CAMERA:-}" ] && compgen -G "/dev/video*" >/dev/null \
    && "$FREERDP/bin/xfreerdp" /help 2>&1 | grep -q 'dvc:rdpecam'; then
   extra+=(/dvc:rdpecam,sys:v4l)
 fi

@@ -7,7 +7,7 @@
 #   3. downloads DISA's current "DoD PKI Only" certificate bundle, verifies it, and adds it to the
 #      system store (see bin/nautilus-fetch-certs for exactly what is checked)
 #   4. adds the same certificates + the OpenSC CAC module to Chrome's certificate database
-#   5. installs the launcher (headset and microphone are redirected automatically; webcam is opt-in)
+#   5. installs the launcher (headset, microphone and webcam are redirected automatically)
 #      and a desktop shortcut for each connection file you give it
 #
 # Usage:  ./install.sh [--rdp FILE.rdp ...] [--certs <folder|bundle.zip|https-url>]
@@ -16,7 +16,7 @@
 # Run as your normal user, not with sudo. It asks for your password when needed. Safe to re-run.
 set -euo pipefail
 
-FREERDP_VERSION=3.33.0
+FREERDP_VERSION=3.34.2
 # Fingerprint of the FreeRDP release signing key (Armin Novak, "akallabeth"). The release is
 # rejected unless it is signed by exactly this key.
 FREERDP_KEY_FPR=7703B333420E0AEF995EB4B3A49454A3FC909FD5
@@ -74,7 +74,7 @@ have_freerdp() {
   "$PREFIX/bin/xfreerdp" --version 2>&1 | grep -q "version $FREERDP_VERSION" || return 1
   "$PREFIX/bin/xfreerdp" +buildconfig 2>&1 | tr ' ' '\n' | grep -q '^WITH_XDG_AAD_AUTH_HELPER=ON$' || return 1
   "$PREFIX/bin/xfreerdp" /help 2>&1 | grep -q 'dvc:rdpecam' || return 1   # webcam redirection built in
-  [ "$(cat "$PREFIX/.nautilus-patches" 2>/dev/null)" = "$PATCH_ID" ] || return 1   # camera crash fix applied
+  [ "$(cat "$PREFIX/.nautilus-patches" 2>/dev/null)" = "$PATCH_ID" ] || return 1   # local fixes in patches/ applied
 }
 if have_freerdp; then
   say "FreeRDP $FREERDP_VERSION already installed in $PREFIX"
@@ -147,7 +147,13 @@ for p in /usr/lib/*/pkcs11/opensc-pkcs11.so /usr/lib64/pkcs11/opensc-pkcs11.so /
   [ -f "$p" ] && { OPENSC="$p"; break; }
 done
 [ -n "$OPENSC" ] || die "Could not find opensc-pkcs11.so"
-if modutil -dbdir "$DB" -list 2>/dev/null | grep -q "$OPENSC"; then
+# Compare real paths: the module may be registered under another name for the same file (for example
+# .../opensc-pkcs11.so instead of the .../pkcs11/ symlink), and -add then fails on the duplicate.
+registered=no
+while read -r lib; do
+  [ "$(readlink -f "$lib" 2>/dev/null)" = "$(readlink -f "$OPENSC")" ] && registered=yes
+done < <(modutil -dbdir "$DB" -list 2>/dev/null | sed -n 's/^[[:space:]]*library name:[[:space:]]*//p')
+if [ "$registered" = yes ]; then
   echo "  OpenSC module already registered"
 else
   modutil -dbdir "$DB" -add "OpenSC" -libfile "$OPENSC" -force >/dev/null

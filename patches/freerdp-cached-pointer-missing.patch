@@ -1,0 +1,16 @@
+--- a/libfreerdp/cache/pointer.c
++++ b/libfreerdp/cache/pointer.c
+@@ -264,7 +264,12 @@
+ 	if (pointer != nullptr)
+ 		return IFCALLRESULT(TRUE, pointer->Set, context, pointer);
+ 
+-	return FALSE;
++	/* The server can refer to a cache slot that holds no pointer, e.g. right after logon when
++	 * the session is reactivated. Keep the current cursor instead of failing the update, which
++	 * would drop the whole connection (mstsc ignores this too). */
++	WLog_WARN(TAG, "cached pointer index %" PRIu32 " is empty, keeping the current cursor",
++	          pointer_cached->cacheIndex);
++	return TRUE;
+ }
+ 
+ rdpPointer* pointer_cache_get(rdpPointerCache* pointer_cache, UINT32 index)

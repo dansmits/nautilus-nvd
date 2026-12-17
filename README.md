@@ -41,9 +41,9 @@ Add more connections later with `nautilus-add-connection FILE.rdp`.
 | Step | Result |
 |---|---|
 | Packages | `pcscd`, OpenSC, NSS tools and the build dependencies, via apt |
-| FreeRDP | 3.33.0 built from the upstream release (plus the small camera fix in `patches/`) into `/opt/freerdp3`. The source's GPG signature must match the maintainer key `7703 B333 420E 0AEF 995E B4B3 A494 54A3 FC90 9FD5` or the build is refused |
+| FreeRDP | 3.34.2 built from the upstream release (plus the small cursor fix in `patches/`) into `/opt/freerdp3`. The source's GPG signature must match the maintainer key `7703 B333 420E 0AEF 995E B4B3 A494 54A3 FC90 9FD5` or the build is refused |
 | DoD certificates | Downloaded fresh from DISA each time you run the installer (see below), then added to the system store and Chrome's database (`~/.pki/nssdb`), plus the OpenSC CAC module |
-| Launcher | `/usr/local/bin/nautilus-connect`, which sets the Azure Government sign-in options and redirects your headset and microphone (webcam is opt-in) |
+| Launcher | `/usr/local/bin/nautilus-connect`, which sets the Azure Government sign-in options and redirects your headset, microphone and webcam, and opens the desktop full screen at 200% scaling |
 
 Only apt-based systems (Ubuntu, Mint, Debian) are supported by the script. On Fedora or Arch, follow
 the same steps by hand; see `CLAUDE.md`.
@@ -53,20 +53,23 @@ the same steps by hand; see `CLAUDE.md`.
   session (`/sound:sys:pulse /microphone:sys:pulse`, which also covers PipeWire). Set your headset as
   the default input and output in your sound settings before you connect. In the session it appears as
   *Remote Audio*. Opt out with `NAUTILUS_NO_AUDIO=1`.
-- **Webcam** redirection is built in but **off by default** while it gets more testing. Stock FreeRDP
-  3.33.0's camera channel can crash the whole session when the remote app stops or restarts the
-  camera (it aborts in `ecam_dev_send_pending`). The installer applies a small fix
-  (`patches/freerdp-3.33.0-rdpecam-stop-stream.patch`) that has held up in Teams so far. To use the
-  camera: `NAUTILUS_CAMERA=1 nautilus-connect FILE.rdp`. It
-  redirects any Video4Linux camera (`/dev/video*`; check with `ls /dev/video*`) through
-  `/dvc:rdpecam,sys:v4l`. It only appears if your host pool allows camera redirection.
+- **Webcam** is redirected automatically when one is plugged in: any Video4Linux camera
+  (`/dev/video*`; check with `ls /dev/video*`) goes through `/dvc:rdpecam,sys:v4l`. It only appears if
+  your host pool allows camera redirection. Opt out with `NAUTILUS_NO_CAMERA=1`.
 - Both are standard audio and camera redirection, not raw USB passthrough, so they work with any
   headset or webcam Linux can already see.
 
+## Screen
+- The desktop opens **full screen**. Resizing the window (maximizing, or leaving full screen with
+  Ctrl+Alt+Enter) can freeze the picture: the host sends a frame FreeRDP can't decode and the window
+  stops updating. Reconnect if that happens. `NAUTILUS_WINDOWED=1` opens a window instead.
+- Windows runs at **200% scaling** so text is readable on high-resolution monitors. Change it with
+  `NAUTILUS_SCALE=<percent>` (for example `150`); `NAUTILUS_SCALE=100` turns it off.
+
 Options you add on the command line come last and override the defaults.
 
-**Upgrading:** re-run `./install.sh`. It detects a FreeRDP built without the camera channel and rebuilds
-it (a few minutes), then updates the launcher.
+**Upgrading:** re-run `./install.sh`. It detects an older FreeRDP, or one built without the camera channel or
+the current fixes in `patches/`, and rebuilds it (a few minutes), then updates the launcher.
 
 ## DoD certificates: where they come from and how they're checked
 The installer downloads DISA's **"PKI CA Certificate Bundles: PKCS#7 for DoD PKI Only"** from

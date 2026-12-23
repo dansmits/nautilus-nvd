@@ -50,6 +50,12 @@ If FreeRDP's `/azure:` syntax changes in a newer release, check `xfreerdp /help`
 - `patches/freerdp-cached-pointer-missing.patch`: a `Cached Pointer` update naming an empty cache slot
   dropped the connection right after logon (seen on 3.33.0 and 3.34.2); it now keeps the current
   cursor. Not reported upstream yet.
+- **Shortcut does nothing after the browser sign-in**: a session host FreeRDP hasn't seen makes it ask
+  "Do you trust the above certificate? (Y/T/N)" on stdin; from a desktop shortcut there is no terminal,
+  so it aborts (`certificate not trusted`, `ERRCONNECT_TLS_CONNECT_FAILED`). Shortcut output goes to the
+  journal (`journalctl --user | grep DING`). `nautilus-connect` passes `/cert:tofu`, which stores a new
+  host's certificate on first use but still refuses a changed one. 3.34.2 labels a *new* certificate
+  "REMOTE HOST IDENTIFICATION HAS CHANGED" (it prints the warning in the first-use path too).
 - 3.34.2 prints a garbled fallback "Browse to:" URL (`%3A`/`%2F` treated as printf conversions, and
   commercial `login.microsoftonline.com`) when the AAD helper is interrupted. Cosmetic for us; the
   helper path is unaffected.

@@ -36,7 +36,11 @@ case "$gateway" in
     ;;
 esac
 
-extra=()
+# Session hosts use self-signed certificates and the pool can hand out a different host each time.
+# Without a terminal (desktop shortcut) FreeRDP can't ask "Do you trust the above certificate?" and
+# aborts, so trust a host's certificate the first time it is seen (/cert:tofu, stored in
+# ~/.config/freerdp/server/). A *changed* certificate for a known host is still refused.
+extra=(/cert:tofu)
 # Full screen by default: resizing the window (maximize, leaving full screen) makes the AVD host
 # send a GFX frame FreeRDP rejects ("Unknown RDPGFX_SURFACE_COMMAND::codecId 1"), which freezes
 # the display. NAUTILUS_WINDOWED=1 opens a window instead.

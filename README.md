@@ -42,6 +42,11 @@ Authentication* certificate. When Chrome asks to open "FreeRDP AAD redirect hand
 
 Add more connections later with `nautilus-add-connection FILE.rdp`.
 
+To pin a connection to the dock, start it and choose **Pin to Dash** on its dock icon. For your own
+icon, save an image as `~/.local/share/icons/nautilus-nvd.svg` (or `.png`), then refresh the shortcuts
+with `nautilus-add-connection ~/Documents/Nautilus/*.rdp`. Without one, the theme's remote-desktop icon
+is used.
+
 ## What it does
 | Step | Result |
 |---|---|

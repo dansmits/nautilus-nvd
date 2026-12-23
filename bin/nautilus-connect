@@ -42,6 +42,10 @@ esac
 # aborts, so trust a host's certificate the first time it is seen (/cert:tofu, stored in
 # ~/.config/freerdp/server/). A *changed* certificate for a known host is still refused.
 extra=(/cert:tofu)
+# Name the window after the connection's menu entry (nautilus-add-connection uses the same id and
+# sets StartupWMClass), so the dock shows that entry's icon and the session can be pinned.
+base="$(basename "$rdp")"; base="${base%.*}"
+extra+=("/wm-class:nautilus-$(echo "$base" | tr 'A-Z ' 'a-z-')")
 # Full screen by default: resizing the window (maximize, leaving full screen) makes the AVD host
 # send a GFX frame FreeRDP rejects ("Unknown RDPGFX_SURFACE_COMMAND::codecId 1"), which freezes
 # the display. NAUTILUS_WINDOWED=1 opens a window instead.

@@ -64,6 +64,12 @@ If FreeRDP's `/azure:` syntax changes in a newer release, check `xfreerdp /help`
   journal (`journalctl --user | grep DING`). `nautilus-connect` passes `/cert:tofu`, which stores a new
   host's certificate on first use but still refuses a changed one. 3.34.2 labels a *new* certificate
   "REMOTE HOST IDENTIFICATION HAS CHANGED" (it prints the warning in the first-use path too).
+- **Dock icon / pinning**: FreeRDP's window class is `xfreerdp` unless `/wm-class` is given, so GNOME
+  couldn't match the session to a menu entry (generic icon, no Pin to Dash). `nautilus-connect` passes
+  `/wm-class:nautilus-<rdp base name, lower case, spaces to ->` and `nautilus-add-connection` writes the
+  same id as the entry's file name and `StartupWMClass`; keep the two id rules in step. The icon is the
+  user's own `~/.local/share/icons/nautilus-nvd.svg|png` if present (never commit a Microsoft logo to
+  the repo), else `preferences-desktop-remote-desktop`.
 - 3.34.2 prints a garbled fallback "Browse to:" URL (`%3A`/`%2F` treated as printf conversions, and
   commercial `login.microsoftonline.com`) when the AAD helper is interrupted. Cosmetic for us; the
   helper path is unaffected.

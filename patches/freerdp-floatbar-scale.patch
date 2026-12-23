@@ -1,0 +1,367 @@
+--- a/client/X11/xf_floatbar.c
++++ b/client/X11/xf_floatbar.c
+@@ -58,6 +58,9 @@
+ #define FLOATBAR_ANIM_DURATION_MS 130
+ /* Frame interval used while a slide is running */
+ #define FLOATBAR_FRAME_MS 16
++/* the sizes above are for 100% scaling; FLOATBAR_SCALED() multiplies them by the bar's scale */
++#define FLOATBAR_SCALED(floatbar, value) ((value) * (floatbar)->scale)
++#define FLOATBAR_MAX_SCALE 4
+ 
+ #define XF_FLOATBAR_FLAG_POSITION_MASK 0x00C0
+ #define XF_FLOATBAR_FLAG_POSITION_LEFT 0x0040
+@@ -131,6 +134,8 @@
+ 	/* cursors created once in xf_floatbar_init_resources() */
+ 	Cursor cursor_arrow;
+ 	Cursor cursor_resize;
++	/* integer size multiplier from the desktop scale factor (/scale-desktop), 1 at 100% */
++	int scale;
+ };
+ 
+ static void xf_floatbar_button_free(xfContext* xfc, xfFloatbarButton* button);
+@@ -205,9 +210,10 @@
+ 	floatbar->hide_armed_ms = 0;
+ }
+ 
+-static int xf_floatbar_hidden_y(void)
++static int xf_floatbar_hidden_y(const xfFloatbar* floatbar)
+ {
+-	return -FLOATBAR_HEIGHT + 1;
++	WINPR_ASSERT(floatbar);
++	return -FLOATBAR_SCALED(floatbar, FLOATBAR_HEIGHT) + 1;
+ }
+ 
+ /* Decide whether the bar should be shown or hidden from the last known pointer position.
+@@ -217,18 +223,18 @@
+ {
+ 	WINPR_ASSERT(floatbar);
+ 
+-	if (floatbar->last_motion_y_root <= FLOATBAR_SHOW_TRIGGER)
++	if (floatbar->last_motion_y_root <= FLOATBAR_SCALED(floatbar, FLOATBAR_SHOW_TRIGGER))
+ 	{
+ 		floatbar->target_y = 0;
+ 		floatbar->hide_armed_ms = 0;
+ 	}
+-	else if (floatbar->last_motion_y_root > FLOATBAR_HIDE_THRESHOLD)
++	else if (floatbar->last_motion_y_root > FLOATBAR_SCALED(floatbar, FLOATBAR_HIDE_THRESHOLD))
+ 	{
+ 		if (floatbar->hide_armed_ms == 0)
+ 			floatbar->hide_armed_ms = now;
+ 
+ 		if (now - floatbar->hide_armed_ms >= FLOATBAR_HIDE_DELAY_MS)
+-			floatbar->target_y = xf_floatbar_hidden_y();
++			floatbar->target_y = xf_floatbar_hidden_y(floatbar);
+ 	}
+ 	else
+ 	{
+@@ -341,7 +347,7 @@
+ 		return FLOATBAR_FRAME_MS;
+ 
+ 	/* a pending hide needs a wakeup even if no pointer event arrives */
+-	if ((floatbar->hide_armed_ms != 0) && (floatbar->target_y != xf_floatbar_hidden_y()))
++	if ((floatbar->hide_armed_ms != 0) && (floatbar->target_y != xf_floatbar_hidden_y(floatbar)))
+ 	{
+ 		const UINT64 now = xf_floatbar_now_ms();
+ 		const UINT64 armed = now - floatbar->hide_armed_ms;
+@@ -381,11 +387,11 @@
+ 			break;
+ 
+ 		case XF_FLOATBAR_FLAG_POSITION_RIGHT:
+-			floatbar->x = attr.width - FLOATBAR_DEFAULT_WIDTH;
++			floatbar->x = attr.width - FLOATBAR_SCALED(floatbar, FLOATBAR_DEFAULT_WIDTH);
+ 			break;
+ 
+ 		default:
+-			floatbar->x = attr.width / 2 - FLOATBAR_DEFAULT_WIDTH / 2;
++			floatbar->x = attr.width / 2 - FLOATBAR_SCALED(floatbar, FLOATBAR_DEFAULT_WIDTH) / 2;
+ 			break;
+ 	}
+ 
+@@ -397,7 +403,7 @@
+ 		int y = 0;
+ 
+ 		if (((floatbar->flags & 0x0004) == 0) && !floatbar->locked)
+-			y = xf_floatbar_hidden_y();
++			y = xf_floatbar_hidden_y(floatbar);
+ 
+ 		xf_floatbar_snap(floatbar, y);
+ 	}
+@@ -405,10 +411,12 @@
+ 	/* create the window at its logical position, not at 0 and then move it */
+ 	floatbar->handle =
+ 	    LogDynAndXCreateWindow(xfc->log, xfc->display, floatbar->root_window, floatbar->x,
+-	                           floatbar->y, FLOATBAR_DEFAULT_WIDTH, FLOATBAR_HEIGHT, 0,
++	                           floatbar->y,
++	                           (unsigned)FLOATBAR_SCALED(floatbar, FLOATBAR_DEFAULT_WIDTH),
++	                           (unsigned)FLOATBAR_SCALED(floatbar, FLOATBAR_HEIGHT), 0,
+ 	                           CopyFromParent, InputOutput, CopyFromParent, 0, nullptr);
+-	floatbar->width = FLOATBAR_DEFAULT_WIDTH;
+-	floatbar->height = FLOATBAR_HEIGHT;
++	floatbar->width = FLOATBAR_SCALED(floatbar, FLOATBAR_DEFAULT_WIDTH);
++	floatbar->height = FLOATBAR_SCALED(floatbar, FLOATBAR_HEIGHT);
+ 	floatbar->drawn_width = 0;
+ 	floatbar->mode = XF_FLOATBAR_MODE_NONE;
+ 	floatbar->buttons[0] = xf_floatbar_new_button(floatbar, XF_FLOATBAR_BUTTON_CLOSE);
+@@ -461,7 +469,7 @@
+ 
+ 		/* If default is hidden (and not sticky) don't show on fullscreen state changes */
+ 		if (((floatbar->flags & 0x0004) == 0) && !floatbar->locked)
+-			xf_floatbar_snap(floatbar, xf_floatbar_hidden_y());
++			xf_floatbar_snap(floatbar, xf_floatbar_hidden_y(floatbar));
+ 
+ 		xf_floatbar_hide_and_show(floatbar);
+ 	}
+@@ -489,22 +497,25 @@
+ 	switch (type)
+ 	{
+ 		case XF_FLOATBAR_BUTTON_CLOSE:
+-			button->x = floatbar->width - FLOATBAR_BORDER - FLOATBAR_BUTTON_WIDTH * type;
++			button->x = floatbar->width - FLOATBAR_SCALED(floatbar, FLOATBAR_BORDER) -
++			            FLOATBAR_SCALED(floatbar, FLOATBAR_BUTTON_WIDTH) * type;
+ 			button->onclick = xf_floatbar_button_onclick_close;
+ 			break;
+ 
+ 		case XF_FLOATBAR_BUTTON_RESTORE:
+-			button->x = floatbar->width - FLOATBAR_BORDER - FLOATBAR_BUTTON_WIDTH * type;
++			button->x = floatbar->width - FLOATBAR_SCALED(floatbar, FLOATBAR_BORDER) -
++			            FLOATBAR_SCALED(floatbar, FLOATBAR_BUTTON_WIDTH) * type;
+ 			button->onclick = xf_floatbar_button_onclick_restore;
+ 			break;
+ 
+ 		case XF_FLOATBAR_BUTTON_MINIMIZE:
+-			button->x = floatbar->width - FLOATBAR_BORDER - FLOATBAR_BUTTON_WIDTH * type;
++			button->x = floatbar->width - FLOATBAR_SCALED(floatbar, FLOATBAR_BORDER) -
++			            FLOATBAR_SCALED(floatbar, FLOATBAR_BUTTON_WIDTH) * type;
+ 			button->onclick = xf_floatbar_button_onclick_minimize;
+ 			break;
+ 
+ 		case XF_FLOATBAR_BUTTON_LOCKED:
+-			button->x = FLOATBAR_BORDER;
++			button->x = FLOATBAR_SCALED(floatbar, FLOATBAR_BORDER);
+ 			button->onclick = xf_floatbar_button_onclick_locked;
+ 			break;
+ 
+@@ -516,7 +527,8 @@
+ 	button->focus = FALSE;
+ 	button->handle =
+ 	    LogDynAndXCreateWindow(floatbar->xfc->log, floatbar->xfc->display, floatbar->handle,
+-	                           button->x, 0, FLOATBAR_BUTTON_WIDTH, FLOATBAR_BUTTON_WIDTH, 0,
++	                           button->x, 0, (unsigned)FLOATBAR_SCALED(floatbar, FLOATBAR_BUTTON_WIDTH),
++	                           (unsigned)FLOATBAR_SCALED(floatbar, FLOATBAR_BUTTON_WIDTH), 0,
+ 	                           CopyFromParent, InputOutput, CopyFromParent, 0, nullptr);
+ 	LogDynAndXSelectInput(floatbar->xfc->log, floatbar->xfc->display, button->handle,
+ 	                      ExposureMask | ButtonPressMask | ButtonReleaseMask | FocusChangeMask |
+@@ -555,14 +567,42 @@
+ 	floatbar->flags = flags;
+ 	floatbar->xfc = xfc;
+ 	floatbar->locked = (flags & 0x0002) != 0;
++	{
++		/* follow the desktop scale (/scale-desktop), rounded to a whole multiple: 200% -> 2 */
++		const UINT32 factor =
++		    freerdp_settings_get_uint32(xfc->common.context.settings, FreeRDP_DesktopScaleFactor);
++		int scale = (int)((factor + 50) / 100);
++		if (scale < 1)
++			scale = 1;
++		if (scale > FLOATBAR_MAX_SCALE)
++			scale = FLOATBAR_MAX_SCALE;
++		floatbar->scale = scale;
++	}
+ 	xf_floatbar_toggle_fullscreen(floatbar, FALSE);
+ 
+ 	{
+ 		char** missingList = nullptr;
+ 		int missingCount = 0;
+ 		char* defString = nullptr;
+-		floatbar->fontSet = XCreateFontSet(floatbar->xfc->display, "-*-*-*-*-*-*-*-*-*-*-*-*-*-*",
+-		                                   &missingList, &missingCount, &defString);
++		if (floatbar->scale > 1)
++		{
++			/* a scalable font at the scaled size, the default pattern picks a small bitmap font */
++			char pattern[128] = WINPR_C_ARRAY_INIT;
++			(void)snprintf(pattern, sizeof(pattern),
++			                "-*-helvetica-bold-r-normal--%d-*-*-*-*-*-*-*,"
++			                "-*-*-medium-r-normal--%d-*-*-*-*-*-*-*",
++			                12 * floatbar->scale, 12 * floatbar->scale);
++			floatbar->fontSet = XCreateFontSet(floatbar->xfc->display, pattern, &missingList,
++			                                   &missingCount, &defString);
++			if (floatbar->fontSet == nullptr)
++				XFreeStringList(missingList);
++			missingList = nullptr;
++		}
++
++		if (floatbar->fontSet == nullptr)
++			floatbar->fontSet =
++			    XCreateFontSet(floatbar->xfc->display, "-*-*-*-*-*-*-*-*-*-*-*-*-*-*", &missingList,
++			                   &missingCount, &defString);
+ 
+ 		if (floatbar->fontSet == nullptr)
+ 		{
+@@ -661,10 +701,12 @@
+ 	shape[0].y = 0;
+ 	shape[1].x = WINPR_ASSERTING_INT_CAST(short, floatbar->width);
+ 	shape[1].y = 0;
+-	shape[2].x = WINPR_ASSERTING_INT_CAST(short, shape[1].x - FLOATBAR_BORDER);
+-	shape[2].y = FLOATBAR_HEIGHT;
+-	shape[3].x = WINPR_ASSERTING_INT_CAST(short, shape[0].x + FLOATBAR_BORDER);
+-	shape[3].y = FLOATBAR_HEIGHT;
++	shape[2].x =
++	    WINPR_ASSERTING_INT_CAST(short, shape[1].x - FLOATBAR_SCALED(floatbar, FLOATBAR_BORDER));
++	shape[2].y = WINPR_ASSERTING_INT_CAST(short, floatbar->height);
++	shape[3].x =
++	    WINPR_ASSERTING_INT_CAST(short, shape[0].x + FLOATBAR_SCALED(floatbar, FLOATBAR_BORDER));
++	shape[3].y = WINPR_ASSERTING_INT_CAST(short, floatbar->height);
+ 	shape[4].x = shape[0].x;
+ 	shape[4].y = shape[0].y;
+ 	/* points for drawing the border of the floatbar */
+@@ -701,14 +743,18 @@
+ 	                        xf_floatbar_get_color(floatbar, FLOATBAR_COLOR_FOREGROUND));
+ 
+ 	WINPR_ASSERT(len <= INT32_MAX / 2);
+-	const int fx = floatbar->width / 2 - (int)len * 2;
++	int fx = floatbar->width / 2 - (int)len * 2 * floatbar->scale;
++	const int fy = FLOATBAR_SCALED(floatbar, 15);
+ 	if (floatbar->fontSet != nullptr)
+ 	{
+-		XmbDrawString(display, buffer, floatbar->fontSet, gc, fx, 15, floatbar->title, (int)len);
++		if (floatbar->scale > 1)
++			fx = floatbar->width / 2 -
++			     XmbTextEscapement(floatbar->fontSet, floatbar->title, (int)len) / 2;
++		XmbDrawString(display, buffer, floatbar->fontSet, gc, fx, fy, floatbar->title, (int)len);
+ 	}
+ 	else
+ 	{
+-		XDrawString(display, buffer, gc, fx, 15, floatbar->title, (int)len);
++		XDrawString(display, buffer, gc, fx, fy, floatbar->title, (int)len);
+ 	}
+ 
+ 	LogDynAndXCopyArea(floatbar->xfc->log, display, buffer, floatbar->handle, gc, 0, 0,
+@@ -751,18 +797,18 @@
+ 		switch (button->type)
+ 		{
+ 			case XF_FLOATBAR_BUTTON_CLOSE:
+-				button->x =
+-				    floatbar->width - FLOATBAR_BORDER - FLOATBAR_BUTTON_WIDTH * button->type;
++				button->x = floatbar->width - FLOATBAR_SCALED(floatbar, FLOATBAR_BORDER) -
++				            FLOATBAR_SCALED(floatbar, FLOATBAR_BUTTON_WIDTH) * button->type;
+ 				break;
+ 
+ 			case XF_FLOATBAR_BUTTON_RESTORE:
+-				button->x =
+-				    floatbar->width - FLOATBAR_BORDER - FLOATBAR_BUTTON_WIDTH * button->type;
++				button->x = floatbar->width - FLOATBAR_SCALED(floatbar, FLOATBAR_BORDER) -
++				            FLOATBAR_SCALED(floatbar, FLOATBAR_BUTTON_WIDTH) * button->type;
+ 				break;
+ 
+ 			case XF_FLOATBAR_BUTTON_MINIMIZE:
+-				button->x =
+-				    floatbar->width - FLOATBAR_BORDER - FLOATBAR_BUTTON_WIDTH * button->type;
++				button->x = floatbar->width - FLOATBAR_SCALED(floatbar, FLOATBAR_BORDER) -
++				            FLOATBAR_SCALED(floatbar, FLOATBAR_BUTTON_WIDTH) * button->type;
+ 				break;
+ 
+ 			default:
+@@ -778,6 +824,51 @@
+ 	xf_floatbar_event_expose(floatbar);
+ }
+ 
++/* Make the bitmap for a FLOATBAR_BUTTON_WIDTH square XBM icon, every icon pixel drawn as a
++ * scale x scale block so the icon stays sharp */
++static Pixmap xf_floatbar_create_icon(const xfFloatbar* floatbar, Window window,
++                                      const unsigned char* bits)
++{
++	WINPR_ASSERT(floatbar);
++	WINPR_ASSERT(floatbar->xfc);
++	WINPR_ASSERT(bits);
++
++	const int scale = floatbar->scale;
++	const int size = FLOATBAR_BUTTON_WIDTH;
++	Display* display = floatbar->xfc->display;
++
++	if (scale <= 1)
++		return XCreateBitmapFromData(display, window, (const char*)bits, (unsigned)size,
++		                             (unsigned)size);
++
++	const int src_stride = (size + 7) / 8;
++	const int dst_size = size * scale;
++	const int dst_stride = (dst_size + 7) / 8;
++	unsigned char* scaled = calloc((size_t)dst_stride, (size_t)dst_size);
++
++	if (!scaled)
++		return XCreateBitmapFromData(display, window, (const char*)bits, (unsigned)size,
++		                             (unsigned)size);
++
++	for (int y = 0; y < dst_size; y++)
++	{
++		const unsigned char* src_row = &bits[(size_t)(y / scale) * (size_t)src_stride];
++		unsigned char* dst_row = &scaled[(size_t)y * (size_t)dst_stride];
++
++		for (int x = 0; x < dst_size; x++)
++		{
++			const int sx = x / scale;
++			if (src_row[sx / 8] & (1u << (sx % 8)))
++				dst_row[x / 8] |= (unsigned char)(1u << (x % 8));
++		}
++	}
++
++	Pixmap pixmap = XCreateBitmapFromData(display, window, (const char*)scaled,
++	                                      (unsigned)dst_size, (unsigned)dst_size);
++	free(scaled);
++	return pixmap;
++}
++
+ static void xf_floatbar_button_event_expose(xfFloatbar* floatbar, Window window)
+ {
+ 	xfFloatbarButton* button = xf_floatbar_get_button(floatbar, window);
+@@ -829,8 +920,7 @@
+ 		if (button->pattern)
+ 			LogDynAndXFreePixmap(xfc->log, xfc->display, button->pattern);
+ 
+-		button->pattern = XCreateBitmapFromData(xfc->display, button->handle, (const char*)bits,
+-		                                        FLOATBAR_BUTTON_WIDTH, FLOATBAR_BUTTON_WIDTH);
++		button->pattern = xf_floatbar_create_icon(floatbar, button->handle, bits);
+ 		button->pattern_bits = bits;
+ 	}
+ 
+@@ -845,8 +935,9 @@
+ 
+ 	LogDynAndXSetBackground(xfc->log, xfc->display, gc,
+ 	                        xf_floatbar_get_color(floatbar, FLOATBAR_COLOR_FOREGROUND));
+-	XCopyPlane(xfc->display, pattern, button->handle, gc, 0, 0, FLOATBAR_BUTTON_WIDTH,
+-	           FLOATBAR_BUTTON_WIDTH, 0, 0, 1);
++	XCopyPlane(xfc->display, pattern, button->handle, gc, 0, 0,
++	           (unsigned)FLOATBAR_SCALED(floatbar, FLOATBAR_BUTTON_WIDTH),
++	           (unsigned)FLOATBAR_SCALED(floatbar, FLOATBAR_BUTTON_WIDTH), 0, 0, 1);
+ 	LogDynAndXFreeGC(xfc->log, xfc->display, gc);
+ }
+ 
+@@ -884,9 +975,9 @@
+ 	switch (event->button)
+ 	{
+ 		case Button1:
+-			if (event->x <= FLOATBAR_BORDER)
++			if (event->x <= FLOATBAR_SCALED(floatbar, FLOATBAR_BORDER))
+ 				floatbar->mode = XF_FLOATBAR_MODE_RESIZE_LEFT;
+-			else if (event->x >= (floatbar->width - FLOATBAR_BORDER))
++			else if (event->x >= (floatbar->width - FLOATBAR_SCALED(floatbar, FLOATBAR_BORDER)))
+ 				floatbar->mode = XF_FLOATBAR_MODE_RESIZE_RIGHT;
+ 			else
+ 				floatbar->mode = XF_FLOATBAR_MODE_DRAGGING;
+@@ -943,7 +1034,7 @@
+ 	}
+ 
+ 	/* only resize and move window if still above minimum width */
+-	if (FLOATBAR_MIN_WIDTH < width)
++	if (FLOATBAR_SCALED(floatbar, FLOATBAR_MIN_WIDTH) < width)
+ 	{
+ 		LogDynAndXMoveResizeWindow(xfc->log, xfc->display, floatbar->handle, x, 0,
+ 		                           WINPR_ASSERTING_INT_CAST(uint32_t, width),
+@@ -1005,7 +1096,8 @@
+ 	}
+ 	else
+ 	{
+-		if (event->x <= FLOATBAR_BORDER || event->x >= floatbar->width - FLOATBAR_BORDER)
++		if (event->x <= FLOATBAR_SCALED(floatbar, FLOATBAR_BORDER) ||
++		    event->x >= floatbar->width - FLOATBAR_SCALED(floatbar, FLOATBAR_BORDER))
+ 			cursor = floatbar->cursor_resize;
+ 	}
+ 

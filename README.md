@@ -46,7 +46,7 @@ Add more connections later with `nautilus-add-connection FILE.rdp`.
 | Step | Result |
 |---|---|
 | Packages | `pcscd`, OpenSC, NSS tools and the build dependencies, via apt |
-| FreeRDP | 3.34.2 built from the upstream release (plus the small cursor fix in `patches/`) into `/opt/freerdp3`. The source's GPG signature must match the maintainer key `7703 B333 420E 0AEF 995E B4B3 A494 54A3 FC90 9FD5` or the build is refused |
+| FreeRDP | 3.34.2 built from the upstream release (plus two small fixes in `patches/`: the cursor fix and a floatbar that scales with the display) into `/opt/freerdp3`. The source's GPG signature must match the maintainer key `7703 B333 420E 0AEF 995E B4B3 A494 54A3 FC90 9FD5` or the build is refused |
 | DoD certificates | Downloaded fresh from DISA each time you run the installer (see below), then added to the system store and Chrome's database (`~/.pki/nssdb`), plus the OpenSC CAC module |
 | Launcher | `/usr/local/bin/nautilus-connect`, which sets the Azure Government sign-in options and redirects your headset, microphone and webcam, and opens the desktop full screen at 200% scaling |
 
@@ -68,6 +68,10 @@ the same steps by hand; see `CLAUDE.md`.
 - The desktop opens **full screen**. Resizing the window (maximizing, or leaving full screen with
   Ctrl+Alt+Enter) can freeze the picture: the host sends a frame FreeRDP can't decode and the window
   stops updating. Reconnect if that happens. `NAUTILUS_WINDOWED=1` opens a window instead.
+- Move the mouse to the **top edge** of the screen to show a bar with pin, minimize, full-screen
+  and close buttons, like the Windows App's. Use **minimize** (or Ctrl+Alt+M) to get back to your
+  own desktop; the full-screen button resizes and can freeze the picture. Ctrl+Alt+D disconnects.
+  The bar grows with `NAUTILUS_SCALE` (2× at the default 200%). `NAUTILUS_NO_FLOATBAR=1` turns it off.
 - Windows runs at **200% scaling** so text is readable on high-resolution monitors. Change it with
   `NAUTILUS_SCALE=<percent>` (for example `150`); `NAUTILUS_SCALE=100` turns it off.
 

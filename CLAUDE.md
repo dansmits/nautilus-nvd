@@ -20,6 +20,7 @@ which fails for NVD. `nautilus-connect` builds these options from the `.rdp` fil
 /smartcard /dynamic-resolution
 /sound:sys:pulse /microphone:sys:pulse        (unless NAUTILUS_NO_AUDIO)
 /f /scale-desktop:200 /scale-device:180      (unless NAUTILUS_WINDOWED / NAUTILUS_SCALE)
+/floatbar:sticky:off,default:hidden,show:fullscreen   (full screen only, unless NAUTILUS_NO_FLOATBAR)
 /dvc:rdpecam,sys:v4l                            (if /dev/video* exists and the build has it, unless NAUTILUS_NO_CAMERA)
 ```
 If FreeRDP's `/azure:` syntax changes in a newer release, check `xfreerdp /help` and update the launcher.
@@ -45,11 +46,18 @@ If FreeRDP's `/azure:` syntax changes in a newer release, check `xfreerdp /help`
   frame with `codecId 1`, which FreeRDP rejects (`Unknown RDPGFX_SURFACE_COMMAND::codecId 1`); the
   graphics channel stops and the window no longer redraws or seems to take clicks. Both versions do
   it. `nautilus-connect` therefore opens full screen (`/f`); `NAUTILUS_WINDOWED=1` opts out.
+  Ctrl+Alt+M (or the floatbar's minimize button) is the safe way out; the floatbar's full-screen
+  button and Ctrl+Alt+Enter resize and hit this.
 - **6K monitor (6144x3456)**: Windows renders at 100% and is unreadable. `nautilus-connect` passes
   `/scale-desktop:200 /scale-device:180` (`NAUTILUS_SCALE=<percent>`, 100 turns it off).
 - `patches/freerdp-cached-pointer-missing.patch`: a `Cached Pointer` update naming an empty cache slot
   dropped the connection right after logon (seen on 3.33.0 and 3.34.2); it now keeps the current
   cursor. Not reported upstream yet.
+- `patches/freerdp-floatbar-scale.patch`: upstream draws the floatbar in fixed pixels (26 px tall,
+  24 px XBM icons, a small core X font), tiny on the 6K screen. The patch multiplies every floatbar
+  size, the show/hide trigger zone and the icons by `DesktopScaleFactor / 100` rounded (200% -> 2x,
+  max 4x), and asks for a scalable helvetica font at 12 px x scale. At 100% nothing changes.
+  Not reported upstream yet.
 - **Shortcut does nothing after the browser sign-in**: a session host FreeRDP hasn't seen makes it ask
   "Do you trust the above certificate? (Y/T/N)" on stdin; from a desktop shortcut there is no terminal,
   so it aborts (`certificate not trusted`, `ERRCONNECT_TLS_CONNECT_FAILED`). Shortcut output goes to the
